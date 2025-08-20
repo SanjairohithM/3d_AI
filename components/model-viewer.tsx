@@ -38,8 +38,11 @@ interface ModelViewerProps {
 }
 
 export function ModelViewer({ modelId }: ModelViewerProps) {
-  const [viewMode, setViewMode] = useState<"embed" | "3d">("embed")
-  const controlsRef = useRef<any>()
+  type ViewMode = "embed" | "3d"
+  const EMBED_MODE: ViewMode = "embed"
+  const THREE_D_MODE: ViewMode = "3d"
+  const [viewMode, setViewMode] = useState<ViewMode>(EMBED_MODE)
+  const controlsRef = useRef<any>(null)
 
   const resetCamera = () => {
     if (controlsRef.current) {
@@ -47,19 +50,23 @@ export function ModelViewer({ modelId }: ModelViewerProps) {
     }
   }
 
-  if (viewMode === "embed") {
+  if (viewMode === EMBED_MODE) {
     return (
       <div className="space-y-4">
         <div className="flex justify-between items-center">
           <div className="flex gap-2">
             <Button
-              variant={viewMode === "embed" ? "default" : "outline"}
+              variant={viewMode === EMBED_MODE ? "default" : "outline"}
               size="sm"
-              onClick={() => setViewMode("embed")}
+              onClick={() => setViewMode(EMBED_MODE)}
             >
               Sketchfab Viewer
             </Button>
-            <Button variant={viewMode === "3d" ? "default" : "outline"} size="sm" onClick={() => setViewMode("3d")}>
+            <Button 
+              variant={viewMode === THREE_D_MODE ? "default" : "outline"} 
+              size="sm" 
+              onClick={() => setViewMode(THREE_D_MODE)}
+            >
               Custom 3D View
             </Button>
           </div>
@@ -73,10 +80,10 @@ export function ModelViewer({ modelId }: ModelViewerProps) {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <div className="flex gap-2">
-          <Button variant={viewMode === "embed" ? "default" : "outline"} size="sm" onClick={() => setViewMode("embed")}>
+          <Button variant={viewMode === EMBED_MODE ? "default" : "outline"} size="sm" onClick={() => setViewMode(EMBED_MODE)}>
             Sketchfab Viewer
           </Button>
-          <Button variant={viewMode === "3d" ? "default" : "outline"} size="sm" onClick={() => setViewMode("3d")}>
+          <Button variant={viewMode === THREE_D_MODE ? "default" : "outline"} size="sm" onClick={() => setViewMode(THREE_D_MODE)}>
             Custom 3D View
           </Button>
         </div>

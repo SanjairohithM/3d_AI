@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Brain, Code, Play, Download, ArrowLeft, MessageSquare, History, Settings, FileText, Share2, Trash2, Zap } from "lucide-react"
+import { Brain, Code, Play, Download, ArrowLeft, MessageSquare, History, Settings, FileText, Share2, Trash2, Zap, FolderOpen, FileCode } from "lucide-react"
 import { Navigation } from "@/components/navigation"
 import { ModelDownloadManager } from "@/components/model-download-manager"
 import { ConversationInterface } from "@/components/conversation-interface"
+import { ProjectFileExplorer } from "@/components/project-file-explorer"
+import { ProjectTemplates } from "@/components/project-templates"
 import { useProject } from "@/lib/project-context"
 import { useToast } from "@/hooks/use-toast"
 import { useRouter } from "next/navigation"
@@ -27,14 +29,22 @@ interface ChatSession {
   lastMessage: string
 }
 
+interface ProjectFile {
+  [filePath: string]: string
+}
+
 export default function GeneratorPage() {
   const [isGenerating, setIsGenerating] = useState(false)
-  const [generatedCode, setGeneratedCode] = useState<string | null>(null)
+  const [generatedFiles, setGeneratedFiles] = useState<ProjectFile | null>(null)
   const [generatedTitle, setGeneratedTitle] = useState<string | null>(null)
   const [codeDescription, setCodeDescription] = useState<string | null>(null)
+  const [projectInstructions, setProjectInstructions] = useState<string | null>(null)
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([])
   const [activeTab, setActiveTab] = useState("chat")
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([])
+  const [selectedFile, setSelectedFile] = useState<string | null>(null)
+  const [projectType, setProjectType] = useState("full")
+  const [showTemplates, setShowTemplates] = useState(false)
   const { state, dispatch, getDownloadedModel } = useProject()
   const { toast } = useToast()
   const router = useRouter()
@@ -56,11 +66,18 @@ export default function GeneratorPage() {
       }))
       setConversationMessages(messages)
 
-      // Set the latest generated code
-      if (state.currentProject.code) {
-        setGeneratedCode(state.currentProject.code)
+      // Set the latest generated files
+      if (state.currentProject.files) {
+        setGeneratedFiles(state.currentProject.files)
         setGeneratedTitle(state.currentProject.name)
-        setCodeDescription(`AI-generated 3D scene for ${state.currentProject.model.name}`)
+        setCodeDescription(`AI-generated Next.js project for ${state.currentProject.model.name}`)
+        setProjectInstructions(state.currentProject.instructions || "")
+        
+        // Set first file as selected
+        const filePaths = Object.keys(state.currentProject.files)
+        if (filePaths.length > 0) {
+          setSelectedFile(filePaths[0])
+        }
       }
     }
   }, [state.currentProject])
@@ -120,6 +137,92 @@ export default function GeneratorPage() {
     }
   }
 
+  // Download project as ZIP
+  const downloadProject = async () => {
+    if (!generatedFiles || !generatedTitle) return
+
+    try {
+      const response = await fetch("/api/download-project", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          files: generatedFiles,
+          projectName: generatedTitle,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to download project")
+      }
+
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${generatedTitle.replace(/[^a-zA-Z0-9]/g, "-")}.zip`
+      document.body.appendChild(a)
+      a.click()
+      window.URL.revokeObjectURL(url)
+      document.body.removeChild(a)
+
+      toast({
+        title: "Project Downloaded!",
+        description: "Your Next.js project has been downloaded as a ZIP file",
+      })
+    } catch (error) {
+      console.error("Download error:", error)
+      toast({
+        title: "Download Failed",
+        description: "Failed to download project. Please try again.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  // Handle template selection
+  const handleTemplateSelect = (template: any) => {
+    setGeneratedFiles(template.files)
+    setGeneratedTitle(template.name)
+    setCodeDescription(template.description)
+    setProjectInstructions("Template-based project - customize as needed")
+    
+    // Set first file as selected
+    const filePaths = Object.keys(template.files)
+    if (filePaths.length > 0) {
+      setSelectedFile(filePaths[0])
+    }
+
+    // Create or update project
+    if (!state.currentProject && state.selectedModel) {
+      dispatch({
+        type: "CREATE_PROJECT",
+        payload: {
+          model: state.selectedModel,
+          name: template.name,
+        },
+      })
+    }
+
+    // Update project with template files
+    const projectId = state.currentProject?.id || Date.now().toString()
+    dispatch({
+      type: "UPDATE_PROJECT",
+      payload: {
+        id: projectId,
+        files: template.files,
+        instructions: "Template-based project - customize as needed",
+        conversation: conversationMessages,
+      },
+    })
+
+    toast({
+      title: "Template Applied!",
+      description: `Loaded ${template.name} template with ${Object.keys(template.files).length} files`,
+    })
+  }
+
   if (!state.selectedModel) {
     return null
   }
@@ -146,13 +249,16 @@ export default function GeneratorPage() {
         },
         body: JSON.stringify({
           prompt: message,
-          modelName: state.selectedModel.name,
-          modelId: state.selectedModel.uid,
-          hasDownloadedModel,
+          modelName: state.selectedModel?.name || "Unknown Model",
+          modelId: state.selectedModel?.uid || "",
+          hasDownloadedModel: state.downloadedModels.some(
+            (model) => model.id === state.selectedModel?.uid
+          ),
           conversationHistory: conversationMessages.map((msg) => ({
             role: msg.role,
             content: msg.content,
           })),
+          projectType: projectType,
         }),
       })
 
@@ -162,14 +268,21 @@ export default function GeneratorPage() {
         // Add assistant message
         const assistantMessage: ConversationMessage = {
           role: "assistant",
-          content: data.code,
+          content: `Generated complete Next.js project: ${data.projectName}`,
           timestamp: new Date(),
         }
         setConversationMessages((prev) => [...prev, assistantMessage])
 
-        setGeneratedCode(data.code)
-        setGeneratedTitle(data.title)
+        setGeneratedFiles(data.files)
+        setGeneratedTitle(data.projectName)
         setCodeDescription(data.description)
+        setProjectInstructions(data.instructions)
+
+        // Set first file as selected
+        const filePaths = Object.keys(data.files)
+        if (filePaths.length > 0) {
+          setSelectedFile(filePaths[0])
+        }
 
         // Save chat session
         saveChatSession([...conversationMessages, userMessage, assistantMessage])
@@ -180,18 +293,19 @@ export default function GeneratorPage() {
             type: "CREATE_PROJECT",
             payload: {
               model: state.selectedModel,
-              name: data.title || `${state.selectedModel.name} Project`,
+              name: data.projectName || `${state.selectedModel.name} Project`,
             },
           })
         }
 
-        // Update project with new code and conversation
+        // Update project with new files and conversation
         const projectId = state.currentProject?.id || Date.now().toString()
         dispatch({
           type: "UPDATE_PROJECT",
           payload: {
             id: projectId,
-            code: data.code,
+            files: data.files,
+            instructions: data.instructions,
             conversation: [...conversationMessages, userMessage, assistantMessage].map((msg) => ({
               ...msg,
               timestamp: new Date(),
@@ -200,11 +314,11 @@ export default function GeneratorPage() {
         })
 
         toast({
-          title: "Component Generated!",
-          description: `Updated: ${data.title}`,
+          title: "Project Generated!",
+          description: `Created: ${data.projectName} with ${Object.keys(data.files).length} files`,
         })
       } else {
-        throw new Error(data.error || "Failed to generate code")
+        throw new Error(data.error || "Failed to generate project")
       }
     } catch (error) {
       console.error("Generation error:", error)
@@ -232,22 +346,42 @@ export default function GeneratorPage() {
           <div className="flex-1">
             <h1 className="text-3xl font-bold flex items-center gap-3">
               <Brain className="h-8 w-8 text-primary" />
-              AI Code Generator
+              AI Project Generator
             </h1>
             <p className="text-muted-foreground mt-1">
-              Chat with DeepSeek AI to create and refine your React Three Fiber applications
+              Chat with DeepSeek AI to create complete Next.js projects with React Three Fiber
             </p>
           </div>
+          <Button onClick={() => setShowTemplates(true)} className="flex items-center gap-2">
+            <FolderOpen className="h-4 w-4" />
+            Templates
+          </Button>
         </div>
+
+        {/* Templates Modal */}
+        {showTemplates && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-background rounded-lg max-w-6xl w-full max-h-[90vh] overflow-y-auto">
+              <ProjectTemplates
+                onSelectTemplate={handleTemplateSelect}
+                onClose={() => setShowTemplates(false)}
+              />
+            </div>
+          </div>
+        )}
 
         <div className="grid lg:grid-cols-4 gap-8">
           {/* Main Content - 3 columns */}
           <div className="lg:col-span-3">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="grid w-full grid-cols-3">
+              <TabsList className="grid w-full grid-cols-4">
                 <TabsTrigger value="chat" className="flex items-center gap-2">
                   <MessageSquare className="h-4 w-4" />
                   Chat
+                </TabsTrigger>
+                <TabsTrigger value="project" className="flex items-center gap-2">
+                  <FolderOpen className="h-4 w-4" />
+                  Project
                 </TabsTrigger>
                 <TabsTrigger value="history" className="flex items-center gap-2">
                   <History className="h-4 w-4" />
@@ -268,6 +402,26 @@ export default function GeneratorPage() {
                     modelName={state.selectedModel.name}
                   />
                 </div>
+              </TabsContent>
+
+              <TabsContent value="project" className="mt-6">
+                {generatedFiles ? (
+                  <ProjectFileExplorer
+                    files={generatedFiles}
+                    projectName={generatedTitle || "Generated Project"}
+                    onDownload={downloadProject}
+                  />
+                ) : (
+                  <Card>
+                    <CardContent className="text-center py-12">
+                      <FolderOpen className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
+                      <h3 className="text-lg font-medium mb-2">No Project Generated Yet</h3>
+                      <p className="text-muted-foreground">
+                        Start chatting with the AI to generate your Next.js project
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
               </TabsContent>
 
               <TabsContent value="history" className="mt-6">
@@ -330,11 +484,34 @@ export default function GeneratorPage() {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <Settings className="h-5 w-5" />
-                      Chat Settings
+                      Project Settings
                     </CardTitle>
-                    <CardDescription>Customize your AI chat experience</CardDescription>
+                    <CardDescription>Customize your AI project generation</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium">Project Type</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button 
+                          variant={projectType === "full" ? "default" : "outline"} 
+                          size="sm" 
+                          className="justify-start"
+                          onClick={() => setProjectType("full")}
+                        >
+                          <FolderOpen className="h-4 w-4 mr-2" />
+                          Full Project
+                        </Button>
+                        <Button 
+                          variant={projectType === "component" ? "default" : "outline"} 
+                          size="sm" 
+                          className="justify-start"
+                          onClick={() => setProjectType("component")}
+                        >
+                          <FileCode className="h-4 w-4 mr-2" />
+                          Component Only
+                        </Button>
+                      </div>
+                    </div>
                     <div className="space-y-2">
                       <label className="text-sm font-medium">AI Personality</label>
                       <div className="grid grid-cols-2 gap-2">
@@ -345,19 +522,6 @@ export default function GeneratorPage() {
                         <Button variant="outline" size="sm" className="justify-start">
                           <Code className="h-4 w-4 mr-2" />
                           Technical
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium">Code Style</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button variant="outline" size="sm" className="justify-start">
-                          <FileText className="h-4 w-4 mr-2" />
-                          Verbose
-                        </Button>
-                        <Button variant="outline" size="sm" className="justify-start">
-                          <Zap className="h-4 w-4 mr-2" />
-                          Concise
                         </Button>
                       </div>
                     </div>
@@ -408,22 +572,22 @@ export default function GeneratorPage() {
             {/* Model Download Manager */}
             <ModelDownloadManager modelId={state.selectedModel.uid} />
 
-            {/* Generated Code Actions */}
-            {generatedCode && (
+            {/* Project Actions */}
+            {generatedFiles && (
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Code className="h-5 w-5 text-blue-500" />
-                    Latest Generation
+                    Project Actions
                   </CardTitle>
-                  <CardDescription>{codeDescription}</CardDescription>
+                  <CardDescription>Manage your generated project</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="text-sm text-muted-foreground">
-                    <strong>Component:</strong> {generatedTitle}
+                    <strong>Project:</strong> {generatedTitle}
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    <strong>Conversations:</strong> {Math.floor(conversationMessages.length / 2)} exchanges
+                    <strong>Files:</strong> {Object.keys(generatedFiles).length} generated
                   </div>
                   <div className="flex gap-2">
                     <Button
@@ -431,7 +595,7 @@ export default function GeneratorPage() {
                         const params = new URLSearchParams({
                           modelId: state.selectedModel!.uid,
                           modelName: state.selectedModel!.name,
-                          code: encodeURIComponent(generatedCode),
+                          files: encodeURIComponent(JSON.stringify(generatedFiles)),
                           prompt: encodeURIComponent(
                             conversationMessages.filter((m) => m.role === "user").pop()?.content || "",
                           ),
@@ -445,7 +609,7 @@ export default function GeneratorPage() {
                       <Play className="h-4 w-4 mr-1" />
                       Sandbox
                     </Button>
-                    <Button variant="outline" size="sm" className="px-3 bg-transparent">
+                    <Button variant="outline" size="sm" onClick={downloadProject}>
                       <Download className="h-4 w-4" />
                     </Button>
                   </div>
@@ -456,14 +620,14 @@ export default function GeneratorPage() {
             {/* Enhanced Tips */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">💡 Enhanced Chat Tips</CardTitle>
+                <CardTitle className="text-lg">💡 Project Generation Tips</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
-                <p>• Use the <strong>Advanced</strong> mode for more creative suggestions</p>
-                <p>• Export conversations to save your work</p>
-                <p>• Switch between tabs to manage your chat experience</p>
-                <p>• Try specific scene types for better results</p>
-                <p>• Use the history tab to review past sessions</p>
+                <p>• Use <strong>Full Project</strong> mode for complete Next.js apps</p>
+                <p>• Specify project type in your prompt for better results</p>
+                <p>• Download the ZIP to get the complete project</p>
+                <p>• Use the Project tab to browse generated files</p>
+                <p>• Try specific frameworks or libraries in your prompts</p>
               </CardContent>
             </Card>
           </div>

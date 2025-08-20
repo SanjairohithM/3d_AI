@@ -92,7 +92,7 @@ function SandboxContent() {
               </CardHeader>
               <CardContent className="h-[calc(100%-80px)]">
                 <div className="h-full rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
-                  <CodeRenderer code={code} modelName={modelName} />
+                  <CodeRenderer code={code} modelName={modelName || "Unknown Model"} />
                 </div>
 
                 {/* Animation Info */}

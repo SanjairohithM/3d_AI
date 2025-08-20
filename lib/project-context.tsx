@@ -46,7 +46,8 @@ interface GeneratedProject {
   name: string
   model: SketchfabModel
   downloadedModel?: DownloadedModel
-  code: string
+  files: { [filePath: string]: string } // Multi-file project structure
+  instructions?: string // Setup and usage instructions
   conversation: Array<{
     role: "user" | "assistant"
     content: string
@@ -71,7 +72,7 @@ type ProjectAction =
   | { type: "SET_SEARCH_RESULTS"; payload: SketchfabModel[] }
   | { type: "SET_LOADING"; payload: boolean }
   | { type: "CREATE_PROJECT"; payload: { model: SketchfabModel; name: string } }
-  | { type: "UPDATE_PROJECT"; payload: { id: string; code: string; conversation: any[] } }
+  | { type: "UPDATE_PROJECT"; payload: { id: string; files: { [filePath: string]: string }; instructions?: string; conversation: any[] } }
   | { type: "SET_CURRENT_PROJECT"; payload: GeneratedProject | null }
   | { type: "DELETE_PROJECT"; payload: string }
   | { type: "ADD_DOWNLOADED_MODEL"; payload: DownloadedModel }
@@ -103,7 +104,8 @@ function projectReducer(state: ProjectState, action: ProjectAction): ProjectStat
         name: action.payload.name,
         model: action.payload.model,
         downloadedModel: state.downloadedModels.find((dm) => dm.model.uid === action.payload.model.uid),
-        code: "",
+        files: {},
+        instructions: "",
         conversation: [],
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -118,7 +120,8 @@ function projectReducer(state: ProjectState, action: ProjectAction): ProjectStat
         project.id === action.payload.id
           ? {
               ...project,
-              code: action.payload.code,
+              files: action.payload.files,
+              instructions: action.payload.instructions || project.instructions,
               conversation: action.payload.conversation,
               updatedAt: new Date(),
             }

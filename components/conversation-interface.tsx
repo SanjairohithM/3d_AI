@@ -39,16 +39,16 @@ import {
   Heart,
   Target,
   Layers,
-  Cube,
+  Box,
   Car,
-  Tree,
+  Trees,
   Building,
   Mountain,
   Sun,
   Moon,
   Cloud,
-  Fire,
-  Water,
+  Flame,
+  Droplets,
   Leaf
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
@@ -189,9 +189,9 @@ export function ConversationInterface({
 
   const advancedSuggestions = [
     // Scene Types
-    { icon: Cube, text: "Abstract Scene", prompt: "Create an abstract geometric scene with floating shapes" },
+    { icon: Box, text: "Abstract Scene", prompt: "Create an abstract geometric scene with floating shapes" },
     { icon: Car, text: "Vehicle Scene", prompt: "Create a scene with animated vehicles and traffic" },
-    { icon: Tree, text: "Nature Scene", prompt: "Create a natural environment with trees, water, and wildlife" },
+    { icon: Trees, text: "Nature Scene", prompt: "Create a natural environment with trees, water, and wildlife" },
     { icon: Building, text: "City Scene", prompt: "Create an urban cityscape with buildings and streets" },
     { icon: Mountain, text: "Landscape", prompt: "Create a mountainous landscape with terrain and sky" },
     
@@ -199,8 +199,8 @@ export function ConversationInterface({
     { icon: Sun, text: "Day Scene", prompt: "Set the scene during daytime with bright sunlight" },
     { icon: Moon, text: "Night Scene", prompt: "Create a nighttime scene with moonlight and stars" },
     { icon: Cloud, text: "Weather Effects", prompt: "Add weather effects like rain, snow, or fog" },
-    { icon: Fire, text: "Fire Effects", prompt: "Add fire, smoke, and heat distortion effects" },
-    { icon: Water, text: "Water Effects", prompt: "Add water, waves, and liquid animations" },
+    { icon: Flame, text: "Fire Effects", prompt: "Add fire, smoke, and heat distortion effects" },
+    { icon: Droplets, text: "Water Effects", prompt: "Add water, waves, and liquid animations" },
     
     // Interactions
     { icon: Target, text: "Interactive", prompt: "Make the scene interactive with mouse and keyboard controls" },
